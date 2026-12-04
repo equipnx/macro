@@ -1,0 +1,6 @@
+name: macro-sync-aws
+runtime:
+  name: nodejs
+  options:
+    typescript: true
+description: Self-hosted Macro sync service (EC2 + EBS), no Cloudflare
