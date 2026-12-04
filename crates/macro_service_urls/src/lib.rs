@@ -838,6 +838,19 @@ service_url! {
 }
 
 service_url! {
+    /// Anthropic Messages API host for the deployment's own Claude calls: the
+    /// agent's model router and the agent harness gateway. Anthropic's host in
+    /// every environment; override it to send those calls to another Messages
+    /// API endpoint, such as a gateway in front of Amazon Bedrock. Turns paid
+    /// with an agent's own key always go to Anthropic.
+    pub struct AnthropicApiUrl {
+        local: "https://api.anthropic.com",
+        dev: "https://api.anthropic.com",
+        prod: "https://api.anthropic.com",
+    }
+}
+
+service_url! {
     /// Gemini API host, where the agent's model router sends GenerateContent
     /// requests. Google's host in every environment; override it to run
     /// against `crates/model_emulator`.

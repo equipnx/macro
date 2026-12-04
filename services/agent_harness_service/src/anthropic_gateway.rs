@@ -41,9 +41,6 @@ mod usage;
 #[cfg(test)]
 mod test;
 
-/// Where requests go in deployed environments.
-pub(super) const ANTHROPIC_API_URL: &str = "https://api.anthropic.com";
-
 /// The gateway's closed model allowlist, for session requests.
 #[derive(Clone, Copy)]
 enum GatewayModel {

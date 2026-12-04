@@ -1770,7 +1770,7 @@ pub async fn run() -> anyhow::Result<()> {
             PgHarnessRepo::new(pool.clone()),
             admission.clone(),
             recorder.clone(),
-            anthropic_gateway::ANTHROPIC_API_URL,
+            macro_service_urls::AnthropicApiUrl::new()?.as_str(),
             &config.anthropic_api_key,
         )?
         .with_brains(anthropic_gateway::AnthropicBrains {

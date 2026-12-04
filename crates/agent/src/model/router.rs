@@ -24,7 +24,7 @@ use ai_toolset::RequestContext;
 use ai_usage::{UsageContext, UsageRecorder};
 use futures::StreamExt;
 use macro_env_var::env_var;
-use macro_service_urls::GoogleGenerativeAiApiUrl;
+use macro_service_urls::{AnthropicApiUrl, GoogleGenerativeAiApiUrl};
 use rig_agent::agent::{Agent, AgentBuilder, MultiTurnStreamItem};
 use rig_agent::streaming::StreamingPrompt;
 use rig_agent::tool::server::ToolServerHandle;
@@ -439,8 +439,12 @@ impl ModelRouter {
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|error| rig_core::http_client::Error::Instance(Box::new(error)))?;
+        // Anthropic's host unless `OVERRIDE_ANTHROPIC_API_URL` names another
+        // Messages API endpoint (for example a gateway in front of Bedrock).
+        let anthropic_url = AnthropicApiUrl::new()?;
         let anthropic = anthropic::Client::builder()
             .api_key(env.anthropic_api_key.to_string())
+            .base_url(anthropic_url.as_str())
             .http_client(AnthropicPromptLayout::new(MeteredHttpClient::new(
                 http.clone(),
                 ANTHROPIC_PROVIDER,
