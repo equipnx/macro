@@ -1,5 +1,5 @@
 {
-  "name": "macro-sync-aws-infra",
+  "name": "macro-workers-aws-infra",
   "private": true,
   "main": "index.ts",
   "scripts": {

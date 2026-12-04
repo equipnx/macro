@@ -1,0 +1,54 @@
+# Copy to Pulumi.<stack>.yaml and fill in. Secrets live in Secrets Manager,
+# not here: create them first (see aws/README.md).
+config:
+  aws:region: us-east-1
+  macro-workers-aws:vpcId: vpc-0123456789abcdef0
+  macro-workers-aws:subnetId: subnet-0123456789abcdef0 # private subnet; fixes the AZ
+  macro-workers-aws:instanceType: t4g.large # arm64; build images with PLATFORM=linux/arm64
+  macro-workers-aws:volumeSizeGb: "50"
+  macro-workers-aws:kmsKeyArn: arn:aws:kms:us-east-1:123456789012:key/00000000-0000-0000-0000-000000000000
+  macro-workers-aws:allowedSecurityGroupIds:
+    - sg-0aaaaaaaaaaaaaaaa # ALB
+    - sg-0bbbbbbbbbbbbbbbb # backend services (document storage, agents)
+
+  macro-workers-aws:sync:
+    image: 123456789012.dkr.ecr.us-east-1.amazonaws.com/macro-sync:v2026.12.1
+    secretArn: arn:aws:secretsmanager:us-east-1:123456789012:secret:macro-sync-AbCdEf
+    vars:
+      ENVIRONMENT: production
+      DSS_URL: http://document-storage-service.internal:8080
+      SPS_URL: http://search-processing-service.internal:8080
+      LEXICAL_SERVICE_URL: http://lexical-service.internal:8096
+      OTEL_EXPORTER_OTLP_ENDPOINT: ""
+    egressAllow:
+      - document-storage-service.internal:8080
+      - search-processing-service.internal:8080
+      - lexical-service.internal:8096
+
+  # Optional: the AI editing worker, on the same host. Its Claude calls go to
+  # the Bedrock gateway; other model vendors are blocked by the allowlist.
+  macro-workers-aws:aiEditing:
+    image: 123456789012.dkr.ecr.us-east-1.amazonaws.com/macro-ai-editing:v2026.12.1
+    secretArn: arn:aws:secretsmanager:us-east-1:123456789012:secret:macro-ai-editing-AbCdEf
+    vars:
+      ENVIRONMENT: production
+      DSS_BASE: http://document-storage-service.internal:8080
+      SEARCH_SERVICE_BASE: http://search-processing-service.internal:8080
+      CONTACTS_SERVICE_BASE: http://contacts-service.internal:8080
+      AUTH_SERVICE_BASE: http://connection-gateway.internal:8080
+      CANVAS_RENDER_URL: https://macro.example.com/app/canvas-render.html
+      CANVAS_BROWSER_URL: ""
+      OTEL_EXPORTER_OTLP_ENDPOINT: ""
+    egressAllow:
+      - macro-sync:8787
+      - document-storage-service.internal:8080
+      - search-processing-service.internal:8080
+      - contacts-service.internal:8080
+      - connection-gateway.internal:8080
+    egressRewrite:
+      api.anthropic.com: http://internal-macro-bedrock-gateway-123.us-east-1.elb.amazonaws.com
+
+  # Optional: serve sync to browsers through an existing HTTPS ALB listener.
+  macro-workers-aws:albListenerArn: arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/main/abc/def
+  macro-workers-aws:hostName: sync.macro.example.com
+  macro-workers-aws:albListenerPriority: "100"

@@ -1,0 +1,35 @@
+# Send the local stack's Claude calls through the Bedrock gateway. Layer it
+# after docker-compose.aws.yml. Uses your AWS credentials from ~/.aws:
+#
+#   TAG=local aws/build.sh gateway
+#   AWS_PROFILE=<profile> docker compose -f <stack compose file> \
+#     -f aws/local/docker-compose.aws.yml -f aws/local/docker-compose.bedrock.yml \
+#     up -d bedrock_gateway ai_editing_worker
+#
+# Rust services that call Claude (agents, agent harness) need two variables in
+# the stack's env file to use it too:
+#   OVERRIDE_ANTHROPIC_API_URL=http://bedrock-gateway:8080
+#   ANTHROPIC_API_KEY=local-gateway-key
+services:
+  bedrock_gateway:
+    image: macro-bedrock-gateway:local
+    environment:
+      GATEWAY_KEYS: local-gateway-key
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      AWS_PROFILE: ${AWS_PROFILE:-default}
+      MODEL_PREFIX: ${BEDROCK_MODEL_PREFIX:-us.}
+    volumes:
+      - ${HOME}/.aws:/home/node/.aws:ro
+    ports:
+      - "8080:8080"
+    networks:
+      services:
+        aliases:
+          - bedrock-gateway
+
+  ai_editing_worker:
+    depends_on:
+      - bedrock_gateway
+    environment:
+      WORKER_SECRET_ANTHROPIC_API_KEY: local-gateway-key
+      EGRESS_REWRITE: '{"api.anthropic.com":"http://bedrock-gateway:8080"}'

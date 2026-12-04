@@ -1,0 +1,6 @@
+name: macro-workers-aws
+runtime:
+  name: nodejs
+  options:
+    typescript: true
+description: Self-hosted Macro workers (sync, AI editing) on EC2 + EBS, no Cloudflare

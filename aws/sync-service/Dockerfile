@@ -22,7 +22,7 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 
-COPY aws/sync-service/runner/server.mjs ./server.mjs
+COPY aws/runner/server.mjs ./server.mjs
 
 # Bundle the worker exactly as `wrangler deploy` would for Cloudflare, so the
 # runtime serves the same artifact production does.

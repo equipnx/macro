@@ -1,7 +1,7 @@
 // Stand-in for the sync worker. Exercises every runtime feature the real
 // worker relies on: a SQLite-backed Durable Object with hibernatable,
 // tagged WebSockets, Durable Object KV and SQL storage, alarms, D1, KV, R2,
-// vars, secrets and a compiled wasm module.
+// vars, secrets, a compiled wasm module, and outbound fetch and WebSockets.
 import { DurableObject } from "cloudflare:workers";
 import addWasm from "./add.wasm";
 
@@ -74,6 +74,28 @@ export default {
       const n = Number(object ? await object.text() : 0) + 1;
       await env.DOCUMENT_SNAPSHOT_BUCKET.put("n", String(n));
       return Response.json({ n });
+    }
+    if (pathname === "/egress") {
+      // Calls the URL in ?url= and reports what came back, for egress tests.
+      const target = new URL(request.url).searchParams.get("url");
+      const res = await fetch(target, {
+        method: "POST",
+        headers: { "x-api-key": "gateway-key", "content-type": "application/json" },
+        body: JSON.stringify({ model: "claude-test" }),
+      });
+      return Response.json({ status: res.status, body: await res.text() });
+    }
+    if (pathname === "/egress-ws") {
+      const target = new URL(request.url).searchParams.get("url");
+      const ws = new WebSocket(target);
+      const reply = await new Promise((resolve, reject) => {
+        ws.addEventListener("open", () => ws.send("ping"));
+        ws.addEventListener("message", (e) => resolve(e.data));
+        ws.addEventListener("error", () => reject(new Error("websocket error")));
+        setTimeout(() => reject(new Error("websocket timeout")), 5000);
+      });
+      ws.close();
+      return Response.json({ reply });
     }
     const match = pathname.match(/^\/document\/([^/]+)\//);
     if (match) {

@@ -1,0 +1,47 @@
+# Build context for aws/ai-editing/Dockerfile. Unlike the root .dockerignore it
+# keeps /apps and /packages: the bundle step installs the whole JS workspace.
+# Copied from docker/lexical-service.Dockerfile.dockerignore, which does the same.
+
+# Version-control and local-agent state
+.git
+.jj
+.agents
+.cursor
+.claude/.local
+.pi/outputs
+/infra/local/generated
+
+# Legacy layout directories may still contain ignored local build artifacts.
+/agents
+/js
+/rust
+
+# Secrets and local configuration
+.env
+.env.*
+**/.env
+**/.env.*
+**/*.env
+**/*.env.*
+**/.dev.vars*
+
+# Dependency and generated output
+**/node_modules
+**/target
+**/dist
+**/build
+**/.wrangler
+**/test-results
+**/playwright-report
+**/coverage
+**/.cache
+**/.vite
+**/*.tsbuildinfo
+**/*.log
+
+# Editor and operating-system noise
+**/.DS_Store
+**/.idea
+**/.vscode
+**/*.swp
+**/*.swo

@@ -1,0 +1,20 @@
+# Copy to Pulumi.<stack>.yaml and fill in.
+config:
+  aws:region: us-east-1
+  macro-bedrock-gateway:vpcId: vpc-0123456789abcdef0
+  macro-bedrock-gateway:subnetIds: # private, two or more AZs
+    - subnet-0aaaaaaaaaaaaaaaa
+    - subnet-0bbbbbbbbbbbbbbbb
+  macro-bedrock-gateway:image: 123456789012.dkr.ecr.us-east-1.amazonaws.com/macro-bedrock-gateway:v2026.12.1
+  # Secret value: comma-separated keys, e.g. "k1,k2". Macro services send one as ANTHROPIC_API_KEY.
+  macro-bedrock-gateway:gatewayKeysSecretArn: arn:aws:secretsmanager:us-east-1:123456789012:secret:macro-bedrock-gateway-keys-AbCdEf
+  macro-bedrock-gateway:allowedSecurityGroupIds:
+    - sg-0bbbbbbbbbbbbbbbb # backend services (agents, harness)
+    - sg-0cccccccccccccccc # workers host (AI editing)
+  macro-bedrock-gateway:modelPrefix: us. # cross-region profile in the US; "global." or "" also work
+  # macro-bedrock-gateway:modelMap:
+  #   claude-opus-4-8: us.anthropic.claude-opus-4-8
+  macro-bedrock-gateway:createVpcEndpoint: "true" # PrivateLink to bedrock-runtime
+  macro-bedrock-gateway:kmsKeyArn: arn:aws:kms:us-east-1:123456789012:key/00000000-0000-0000-0000-000000000000
+  # macro-bedrock-gateway:clusterArn: arn:aws:ecs:us-east-1:123456789012:cluster/macro   # reuse your cluster
+  # macro-bedrock-gateway:certificateArn: arn:aws:acm:...   # HTTPS inside the VPC

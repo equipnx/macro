@@ -1,0 +1,55 @@
+# Run the self-hosted images in the local stack instead of `wrangler dev`.
+# Layer it over the stack's compose file (Docker Compose 2.24+ for !reset and !override):
+#
+#   TAG=local aws/build.sh sync ai-editing
+#   docker compose -f <stack compose file> -f aws/local/docker-compose.aws.yml \
+#     up -d sync_service ai_editing_worker
+#
+# Add aws/local/docker-compose.bedrock.yml as a third -f to send Claude calls
+# through the Bedrock gateway.
+#
+# Sync mounts the stack's existing `sync_state` volume at /data: the runner
+# uses the same on-disk layout as `wrangler dev`, so local documents stay put.
+# Upstream ran as root, so sync runs as root here to keep access to that
+# volume; the production images run as `node`. Variables set below win over
+# the stack's shared env file.
+services:
+  sync_service:
+    image: macro-sync:local
+    build: !reset null
+    user: root
+    volumes: !override
+      - sync_state:/data
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8787"
+      PERSIST_ROOT: /data
+      LOG_LEVEL: info
+      WORKER_SECRET_LOCAL_API_KEY: ${INTERNAL_API_SECRET_KEY}
+      WORKER_SECRET_DOCUMENT_PERMISSIONS_SECRET: ${DOCUMENT_PERMISSION_JWT}
+      WORKER_SECRET_DSS_INTERNAL_AUTH_KEY: ${DOCUMENT_STORAGE_SERVICE_AUTH_KEY}
+      WORKER_SECRET_SPS_API_SECRET_KEY: ${INTERNAL_API_SECRET_KEY}
+      WORKER_SECRET_LEXICAL_SERVICE_AUTH_KEY: ${INTERNAL_API_SECRET_KEY}
+      WORKER_VAR_OTEL_EXPORTER_OTLP_ENDPOINT: ${SYNC_SERVICE_OTEL_EXPORTER_OTLP_ENDPOINT:-}
+
+  ai_editing_worker:
+    image: macro-ai-editing:local
+    build: !reset null
+    # Drops upstream's repository mount, which would hide the image's /app.
+    volumes: !override
+      - ai_editing_state:/data
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8933"
+      PERSIST_ROOT: /data
+      LOG_LEVEL: info
+      WORKER_SECRET_ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # The worker refuses to start without these; "disabled" keeps it up when
+      # a vendor is not in use, and requests that name that vendor fail over.
+      WORKER_SECRET_OPENAI_API_KEY: ${OPENAI_API_KEY:-disabled}
+      WORKER_SECRET_CEREBRAS_API_KEY: ${CEREBRAS_API_KEY:-disabled}
+      WORKER_SECRET_GOOGLE_GENERATIVE_AI_API_KEY: ${GOOGLE_GENERATIVE_AI_API_KEY:-}
+      WORKER_SECRET_INTERNAL_API_KEY: ${INTERNAL_API_SECRET_KEY}
+
+volumes:
+  ai_editing_state:

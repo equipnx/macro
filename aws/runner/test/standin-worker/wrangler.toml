@@ -1,13 +1,13 @@
 # Stand-in for services/sync_service/wrangler.docker.toml: the same binding
 # names and kinds, served by a small JS worker, so the runner can be tested
-# without the Rust wasm toolchain.
+# without the Rust wasm toolchain. The D1 database names no migrations_dir,
+# so the runner must find ./migrations the way wrangler does.
 name = "sync_service2"
 main = "src/index.js"
 compatibility_date = "2025-03-05"
 
 [[d1_databases]]
 binding = "USER_PEER_MAPPING"
-migrations_dir = "./migrations/"
 database_name = "user-peer-mapping"
 database_id = "85b0ffef-e625-4b67-8b3b-77f33fd38fd3"
 

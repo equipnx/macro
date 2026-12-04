@@ -4,9 +4,12 @@
 //
 // Checks: bindings and secrets reach the worker, Durable Object WebSockets and
 // alarms work, every kind of state survives a restart, a second runner on the
-// same state directory refuses to start, and `wrangler dev` reads the state
-// the runner wrote (same on-disk layout as the local stack's volume).
+// same state directory refuses to start, outbound calls follow the egress
+// allowlist and rewrites (HTTP, streaming and WebSockets), and `wrangler dev`
+// reads the state the runner wrote (same on-disk layout as the local volume).
 import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
+import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -21,7 +24,7 @@ const work = fs.mkdtempSync(path.join(os.tmpdir(), "sync-runner-smoke-"));
 const app = path.join(work, "app");
 const data = path.join(work, "data");
 fs.cpSync(path.join(here, "standin-worker"), app, { recursive: true });
-fs.copyFileSync(path.join(here, "..", "runner", "server.mjs"), path.join(app, "server.mjs"));
+fs.copyFileSync(path.join(here, "..", "server.mjs"), path.join(app, "server.mjs"));
 fs.symlinkSync(nodeModules, path.join(app, "node_modules"));
 
 const wrangler = path.join(nodeModules, ".bin", "wrangler");
@@ -36,7 +39,32 @@ function run(cmd, args, env = {}) {
   return child;
 }
 
+// A stand-in upstream: plain HTTP, a chunked "SSE" stream, and a WebSocket echo.
+const { WebSocketServer } = createRequire(path.join(nodeModules, "x.js"))("ws");
+const upstreamHits = [];
+const upstream = http.createServer((req, res) => {
+  let body = "";
+  req.on("data", (d) => (body += d));
+  req.on("end", () => {
+    upstreamHits.push({ path: req.url, key: req.headers["x-api-key"], host: req.headers.host, body });
+    if (req.url.startsWith("/v1/messages")) {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write("event: message_start\ndata: {}\n\n");
+      setTimeout(() => res.end("event: message_stop\ndata: {}\n\n"), 150);
+    } else {
+      res.end("upstream:" + req.url);
+    }
+  });
+});
+new WebSocketServer({ server: upstream }).on("connection", (ws, req) =>
+  ws.on("message", (m) => ws.send(`echo:${m}:${req.url}`)),
+);
+await new Promise((r) => upstream.listen(18899, "127.0.0.1", r));
+const upstreamBase = "http://127.0.0.1:18899";
+
 const runnerEnv = (port) => ({
+  EGRESS_ALLOW: "127.0.0.1:18899",
+  EGRESS_REWRITE: JSON.stringify({ "api.anthropic.com": `${upstreamBase}`, "sync.example.internal": upstreamBase }),
   WRANGLER_CONFIG: "wrangler.toml",
   PERSIST_ROOT: data,
   PORT: String(port),
@@ -98,7 +126,27 @@ try {
     wasm: 5,
   });
 
-  step("D1 (migrated), KV, R2 and Durable Object storage work");
+  step("rewritten egress reaches the target with headers, body and a streamed response");
+  const rewritten = await json(base, `/egress?url=${encodeURIComponent("https://api.anthropic.com/v1/messages")}`);
+  assert.equal(rewritten.status, 200);
+  assert.equal(rewritten.body, "event: message_start\ndata: {}\n\nevent: message_stop\ndata: {}\n\n");
+  const hit = upstreamHits.at(-1);
+  assert.equal(hit.path, "/v1/messages");
+  assert.equal(hit.key, "gateway-key");
+  assert.equal(hit.host, "127.0.0.1:18899");
+  assert.deepEqual(JSON.parse(hit.body), { model: "claude-test" });
+
+  step("allowlisted egress passes, everything else is refused");
+  assert.equal((await json(base, `/egress?url=${encodeURIComponent(`${upstreamBase}/hello`)}`)).body, "upstream:/hello");
+  const blocked = await json(base, `/egress?url=${encodeURIComponent("https://api.openai.com/v1/responses")}`);
+  assert.equal(blocked.status, 403);
+  assert.match(blocked.body, /egress blocked/);
+
+  step("rewritten WebSockets connect, query kept");
+  const wsReply = await json(base, `/egress-ws?url=${encodeURIComponent("wss://sync.example.internal/document/d/connect?token=t")}`);
+  assert.equal(wsReply.reply, "echo:ping:/document/d/connect?token=t");
+
+  step("D1 (migrated from the default directory), KV, R2 and Durable Object storage work");
   assert.equal((await json(base, "/d1")).n, 1);
   assert.equal((await json(base, "/kv")).n, 1);
   assert.equal((await json(base, "/r2")).n, 1);
@@ -153,5 +201,6 @@ try {
 
   console.log("PASS");
 } finally {
+  upstream.close();
   if (!process.env.KEEP) fs.rmSync(work, { recursive: true, force: true });
 }

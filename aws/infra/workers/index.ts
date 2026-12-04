@@ -1,10 +1,13 @@
-// Self-hosted Macro sync service on one EC2 instance with an EBS data volume.
+// Self-hosted Macro workers (sync, and optionally AI editing) on one EC2
+// instance with an EBS data volume.
 //
-// Why one instance: the worker's Durable Object state lives in SQLite files,
-// and exactly one process may own them. An EBS volume attaches to one
+// Why one instance: the sync worker's Durable Object state lives in SQLite
+// files, and exactly one process may own them. An EBS volume attaches to one
 // instance at a time, which enforces that; the runner's lock is a second
 // guard. EC2 auto-recovery restarts the instance on host failure with the
-// same volume, and AWS Backup snapshots the volume daily.
+// same volume, and AWS Backup snapshots the volume daily. The AI editing worker
+// is stateless apart from debug traces and rides along on the same host, where
+// it reaches sync over the local Docker network.
 //
 // Standalone on purpose: no imports from infra/packages, so upstream changes
 // to Macro's own Pulumi stacks never conflict with this one.
@@ -13,63 +16,105 @@ import * as path from 'node:path';
 import * as aws from '@pulumi/aws';
 import * as pulumi from '@pulumi/pulumi';
 
+/** One worker container, as configured in the stack. */
+interface WorkerConfig {
+  /** Image URI, e.g. 123456789012.dkr.ecr.us-east-1.amazonaws.com/macro-sync:v2026.12.1 */
+  image: string;
+  /** Secrets Manager secret holding a JSON object of the worker's secret bindings. */
+  secretArn: string;
+  /** Worker vars to override (become WORKER_VAR_<NAME>). */
+  vars?: Record<string, string>;
+  /** Hosts the worker may call (runner EGRESS_ALLOW). Unset allows all; set it. */
+  egressAllow?: string[];
+  /** Host rewrites (runner EGRESS_REWRITE), e.g. api.anthropic.com -> the Bedrock gateway. */
+  egressRewrite?: Record<string, string>;
+}
+
 const cfg = new pulumi.Config();
-const name = cfg.get('name') ?? `macro-sync-${pulumi.getStack()}`;
+const name = cfg.get('name') ?? `macro-workers-${pulumi.getStack()}`;
 
 /** VPC and the one private subnet (and so one AZ) the instance and volume live in. */
 const vpcId = cfg.require('vpcId');
 const subnetId = cfg.require('subnetId');
-/** Image to run, e.g. 123456789012.dkr.ecr.us-east-1.amazonaws.com/macro-sync:v2026.12.1 */
-const imageUri = cfg.require('imageUri');
-/** Secrets Manager secret holding a JSON object of worker secret bindings. */
-const secretArn = cfg.require('secretArn');
-/** Worker vars to override (DSS_URL, SPS_URL, LEXICAL_SERVICE_URL, ENVIRONMENT, ...). */
-const vars = cfg.getObject<Record<string, string>>('vars') ?? {};
-/** Security groups allowed to reach port 8787 (your ALB, document storage service). */
+const sync = cfg.requireObject<WorkerConfig>('sync');
+const aiEditing = cfg.getObject<WorkerConfig>('aiEditing');
+/** Security groups allowed to reach the workers (your ALB, document storage, agent services). */
 const allowedSecurityGroupIds = cfg.getObject<string[]>('allowedSecurityGroupIds') ?? [];
-/** CIDRs allowed to reach port 8787, if you prefer ranges. */
+/** CIDRs allowed to reach the workers, if you prefer ranges. */
 const allowedCidrs = cfg.getObject<string[]>('allowedCidrs') ?? [];
 
-const instanceType = cfg.get('instanceType') ?? 't4g.medium';
+const instanceType = cfg.get('instanceType') ?? 't4g.large';
 const volumeSizeGb = cfg.getNumber('volumeSizeGb') ?? 50;
 const kmsKeyArn = cfg.get('kmsKeyArn');
 const logRetentionDays = cfg.getNumber('logRetentionDays') ?? 365;
 const backupRetentionDays = cfg.getNumber('backupRetentionDays') ?? 35;
 
-/** Optional: put the service behind an existing HTTPS ALB listener by host name. */
+/** Optional: serve sync to browsers through an existing HTTPS ALB listener by host name. */
 const albListenerArn = cfg.get('albListenerArn');
 const hostName = cfg.get('hostName');
 const albListenerPriority = cfg.getNumber('albListenerPriority') ?? 100;
 
-const tags = { project: 'macro-sync', 'macro-sync:stack': pulumi.getStack() };
+const SYNC_PORT = 8787;
+const AI_EDITING_PORT = 8933;
+
+const tags = { project: 'macro-workers', 'macro-workers:stack': pulumi.getStack() };
 const region = aws.getRegionOutput().name;
 const subnet = aws.ec2.getSubnetOutput({ id: subnetId });
+
+// --- Host config (read by the instance from SSM) -------------------------------
+function runnerEnv(worker: WorkerConfig): Record<string, string> {
+  const env: Record<string, string> = {};
+  if (worker.egressAllow?.length) env.EGRESS_ALLOW = worker.egressAllow.join(',');
+  if (worker.egressRewrite && Object.keys(worker.egressRewrite).length) {
+    env.EGRESS_REWRITE = JSON.stringify(worker.egressRewrite);
+  }
+  return env;
+}
+
+const hostConfig = {
+  services: {
+    sync: { image: sync.image, port: SYNC_PORT, secretArn: sync.secretArn, vars: sync.vars ?? {}, env: runnerEnv(sync) },
+    ...(aiEditing
+      ? {
+          'ai-editing': {
+            image: aiEditing.image,
+            port: AI_EDITING_PORT,
+            secretArn: aiEditing.secretArn,
+            // Sync is on the same host: reach it over the Docker network.
+            vars: { SYNC_WS_BASE: 'ws://macro-sync:8787', ...(aiEditing.vars ?? {}) },
+            env: runnerEnv(aiEditing),
+          },
+        }
+      : {}),
+  },
+};
+const secretArns = [sync.secretArn, ...(aiEditing ? [aiEditing.secretArn] : [])];
+const ports = [SYNC_PORT, ...(aiEditing ? [AI_EDITING_PORT] : [])];
+
+const configParam = new aws.ssm.Parameter(`${name}-config`, {
+  name: `/${name}/config`,
+  type: 'String',
+  value: JSON.stringify(hostConfig),
+  tags,
+});
 
 // --- Network -------------------------------------------------------------------
 const sg = new aws.ec2.SecurityGroup(`${name}-sg`, {
   vpcId,
-  description: 'Macro sync service',
-  ingress: [
+  description: 'Macro workers (sync, AI editing)',
+  ingress: ports.flatMap((port) => [
     ...allowedSecurityGroupIds.map((id) => ({
       protocol: 'tcp',
-      fromPort: 8787,
-      toPort: 8787,
+      fromPort: port,
+      toPort: port,
       securityGroups: [id],
-      description: 'sync clients',
+      description: `worker clients :${port}`,
     })),
     ...(allowedCidrs.length
-      ? [{ protocol: 'tcp', fromPort: 8787, toPort: 8787, cidrBlocks: allowedCidrs, description: 'sync clients' }]
+      ? [{ protocol: 'tcp', fromPort: port, toPort: port, cidrBlocks: allowedCidrs, description: `worker clients :${port}` }]
       : []),
-  ],
+  ]),
   egress: [{ protocol: '-1', fromPort: 0, toPort: 0, cidrBlocks: ['0.0.0.0/0'], description: 'internal services, ECR, AWS APIs' }],
-  tags,
-});
-
-// --- Config and logs -----------------------------------------------------------
-const configParam = new aws.ssm.Parameter(`${name}-config`, {
-  name: `/${name}/config`,
-  type: 'String',
-  value: JSON.stringify({ image: imageUri, vars }),
   tags,
 });
 
@@ -100,7 +145,7 @@ new aws.iam.RolePolicy(`${name}-runtime`, {
       Version: '2012-10-17',
       Statement: [
         { Effect: 'Allow', Action: ['ssm:GetParameter'], Resource: paramArn },
-        { Effect: 'Allow', Action: ['secretsmanager:GetSecretValue'], Resource: secretArn },
+        { Effect: 'Allow', Action: ['secretsmanager:GetSecretValue'], Resource: secretArns },
         { Effect: 'Allow', Action: ['logs:CreateLogStream', 'logs:PutLogEvents'], Resource: `${logArn}:*` },
         ...(kmsKeyArn ? [{ Effect: 'Allow', Action: ['kms:Decrypt'], Resource: kmsKeyArn }] : []),
       ],
@@ -119,7 +164,7 @@ const volume = new aws.ebs.Volume(
     type: 'gp3',
     encrypted: true,
     kmsKeyId: kmsKeyArn,
-    tags: { ...tags, Name: `${name}-data`, 'macro-sync:backup': 'daily' },
+    tags: { ...tags, Name: `${name}-data`, 'macro-workers:backup': 'daily' },
   },
   { retainOnDelete: true },
 );
@@ -139,7 +184,6 @@ const userData = pulumi
       .replaceAll('__REGION__', r)
       .replaceAll('__VOLUME_ID__', volumeId)
       .replaceAll('__PARAM_NAME__', paramName)
-      .replaceAll('__SECRET_ARN__', secretArn)
       .replaceAll('__LOG_GROUP__', logGroupName),
   );
 
@@ -154,7 +198,7 @@ const instance = new aws.ec2.Instance(
     associatePublicIpAddress: false,
     userData,
     metadataOptions: { httpTokens: 'required', httpEndpoint: 'enabled', httpPutResponseHopLimit: 2 },
-    rootBlockDevice: { volumeSize: 20, volumeType: 'gp3', encrypted: true, kmsKeyId: kmsKeyArn },
+    rootBlockDevice: { volumeSize: 30, volumeType: 'gp3', encrypted: true, kmsKeyId: kmsKeyArn },
     tags: { ...tags, Name: name },
   },
   // A replacement must release the volume before the new host attaches it.
@@ -170,7 +214,7 @@ new aws.ec2.VolumeAttachment(`${name}-data-attach`, {
 
 // --- Recovery ------------------------------------------------------------------
 new aws.cloudwatch.MetricAlarm(`${name}-recover`, {
-  alarmDescription: 'Recover the sync host onto healthy hardware (same volume, same IP)',
+  alarmDescription: 'Recover the workers host onto healthy hardware (same volume, same IP)',
   namespace: 'AWS/EC2',
   metricName: 'StatusCheckFailed_System',
   dimensions: { InstanceId: instance.id },
@@ -183,7 +227,7 @@ new aws.cloudwatch.MetricAlarm(`${name}-recover`, {
   tags,
 });
 new aws.cloudwatch.MetricAlarm(`${name}-reboot`, {
-  alarmDescription: 'Reboot the sync host when its OS stops responding',
+  alarmDescription: 'Reboot the workers host when its OS stops responding',
   namespace: 'AWS/EC2',
   metricName: 'StatusCheckFailed_Instance',
   dimensions: { InstanceId: instance.id },
@@ -227,25 +271,25 @@ new aws.backup.Selection(`${name}-selection`, {
   resources: [volume.arn],
 });
 
-// --- Optional ALB routing ------------------------------------------------------
+// --- Optional ALB routing for sync (browsers connect to it directly) -----------
 let targetGroupArn: pulumi.Output<string> | undefined;
 if (albListenerArn) {
   if (!hostName) throw new Error('set hostName together with albListenerArn');
-  const tg = new aws.lb.TargetGroup(`${name}-tg`, {
+  const tg = new aws.lb.TargetGroup(`${name}-sync-tg`, {
     vpcId,
-    port: 8787,
+    port: SYNC_PORT,
     protocol: 'HTTP',
     targetType: 'instance',
     deregistrationDelay: 30,
     healthCheck: { path: '/health', matcher: '200', interval: 15, healthyThreshold: 2, unhealthyThreshold: 3 },
     tags,
   });
-  new aws.lb.TargetGroupAttachment(`${name}-tg-attach`, {
+  new aws.lb.TargetGroupAttachment(`${name}-sync-tg-attach`, {
     targetGroupArn: tg.arn,
     targetId: instance.id,
-    port: 8787,
+    port: SYNC_PORT,
   });
-  new aws.lb.ListenerRule(`${name}-rule`, {
+  new aws.lb.ListenerRule(`${name}-sync-rule`, {
     listenerArn: albListenerArn,
     priority: albListenerPriority,
     conditions: [{ hostHeader: { values: [hostName] } }],
@@ -257,10 +301,13 @@ if (albListenerArn) {
 
 export const instanceId = instance.id;
 export const privateIp = instance.privateIp;
-export const internalUrl = pulumi.interpolate`http://${instance.privateIp}:8787`;
-export const publicUrl = hostName ? `https://${hostName}` : undefined;
+/** Set as OVERRIDE_SYNC_SERVICE_URL on backend services. */
+export const syncInternalUrl = pulumi.interpolate`http://${instance.privateIp}:${SYNC_PORT}`;
+/** Set as OVERRIDE_AI_EDITING_WORKER_URL on backend services. */
+export const aiEditingInternalUrl = aiEditing ? pulumi.interpolate`http://${instance.privateIp}:${AI_EDITING_PORT}` : undefined;
+export const syncPublicUrl = hostName ? `https://${hostName}` : undefined;
 export const dataVolumeId = volume.id;
 export const securityGroupId = sg.id;
 export const configParameter = configParam.name;
 export const logGroupName = logGroup.name;
-export const targetGroup = targetGroupArn;
+export const syncTargetGroup = targetGroupArn;

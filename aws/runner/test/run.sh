@@ -11,4 +11,4 @@ trap 'rm -rf "$deps"' EXIT
 cp "$root/services/sync_service/package.json" "$root/services/sync_service/package-lock.json" "$deps/"
 (cd "$deps" && npm ci --omit=dev --no-audit --no-fund --loglevel=error)
 
-NODE_MODULES="$deps/node_modules" node "$root/aws/sync-service/test/smoke.mjs"
+NODE_MODULES="$deps/node_modules" node "$root/aws/runner/test/smoke.mjs"

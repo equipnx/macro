@@ -1,0 +1,6 @@
+name: macro-bedrock-gateway
+runtime:
+  name: nodejs
+  options:
+    typescript: true
+description: Anthropic API to Amazon Bedrock gateway for self-hosted Macro (ECS Fargate, internal ALB)
