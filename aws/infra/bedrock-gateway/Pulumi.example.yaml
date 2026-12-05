@@ -1,6 +1,8 @@
 # Copy to Pulumi.<stack>.yaml and fill in.
 config:
   aws:region: us-east-1
+  aws:profile: tools # the Tools account's SSO profile
+  aws:allowedAccountIds: ["123456789012"] # Pulumi refuses any other account
   macro-bedrock-gateway:vpcId: vpc-0123456789abcdef0
   macro-bedrock-gateway:subnetIds: # private, two or more AZs
     - subnet-0aaaaaaaaaaaaaaaa

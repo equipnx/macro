@@ -1,0 +1,6 @@
+name: macro-onebox
+runtime:
+  name: nodejs
+  options:
+    typescript: true
+description: Macro on one EC2 instance in its own account and VPC (trial, then production)

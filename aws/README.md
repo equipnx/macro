@@ -1,5 +1,7 @@
 # Self-Hosting Macro On AWS Without Cloudflare
 
+> **Start with [`onebox/`](onebox/README.md).** It runs all of Macro on one EC2 instance (about $80 to $115 a month) using Macro's own single-machine mode. The multi-service layout described below (a workers host, a gateway on ECS, managed databases) costs about $750 or more a month. It's kept here for when the team outgrows one box.
+
 This folder holds the pieces Macro needs to run in your own AWS account:
 
 - **Sync and AI editing workers on your own host.** Macro's two Cloudflare workers that users depend on, collaborative editing (`services/sync_service`) and AI document editing (`services/ai_editing_service`), run on an EC2 host you control.
@@ -29,6 +31,7 @@ agents, harness ─ OVERRIDE_ANTHROPIC_API_URL ─▶ Bedrock gateway (ECS Farga
 | `infra/workers/` | Pulumi stack for the workers host: EC2, EBS, IAM, logs, auto-recovery, AWS Backup, optional ALB rule for sync. |
 | `infra/bedrock-gateway/` | Pulumi stack for the gateway: ECS Fargate, internal ALB, IAM scoped to Claude, optional PrivateLink. |
 | `local/` | Compose overrides that run these images in the local stack. |
+| `onebox/`, `infra/onebox/` | Single-instance setup: trial runbook, Pulumi for the box, and the AWS resource catalog generated from upstream. |
 
 ## How The Workers Run
 

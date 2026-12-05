@@ -1,0 +1,397 @@
+{
+  "queues": [
+    {
+      "name": "slack-import-queue",
+      "fifo": false,
+      "bindings": [
+        {
+          "env": "OVERRIDE_SLACK_IMPORT_QUEUE",
+          "form": "url"
+        }
+      ],
+      "attributes": {
+        "RedrivePolicy": "{\"deadLetterTargetArn\":\"arn:aws:sqs:us-east-1:000000000000:slack-import-dlq\",\"maxReceiveCount\":5}",
+        "VisibilityTimeout": "900"
+      }
+    },
+    {
+      "name": "slack-import-dlq",
+      "fifo": false,
+      "bindings": [
+        {
+          "env": "OVERRIDE_SLACK_IMPORT_DLQ",
+          "form": "url"
+        }
+      ],
+      "attributes": {
+        "MessageRetentionPeriod": "1209600"
+      }
+    },
+    {
+      "name": "notification-queue",
+      "fifo": false,
+      "bindings": [
+        {
+          "env": "NOTIFICATION_QUEUE",
+          "form": "url"
+        }
+      ],
+      "attributes": {}
+    },
+    {
+      "name": "notification-ingress-queue",
+      "fifo": false,
+      "bindings": [
+        {
+          "env": "NOTIFICATION_INGRESS_QUEUE",
+          "form": "url"
+        }
+      ],
+      "attributes": {}
+    },
+    {
+      "name": "push-delivery-queue",
+      "fifo": false,
+      "bindings": [
+        {
+          "env": "PUSH_NOTIFICATION_EVENT_HANDLER_QUEUE",
+          "form": "name"
+        }
+      ],
+      "attributes": {}
+    },
+    {
+      "name": "webhook-event-queue.fifo",
+      "fifo": true,
+      "bindings": [
+        {
+          "env": "OVERRIDE_WEBHOOK_EVENT_QUEUE",
+          "form": "url"
+        }
+      ],
+      "attributes": {}
+    },
+    {
+      "name": "email-service-backfill-queue",
+      "fifo": false,
+      "bindings": [
+        {
+          "env": "BACKFILL_QUEUE",
+          "form": "name"
+        },
+        {
+          "env": "EMAIL_BACKFILL_QUEUE",
+          "form": "url"
+        }
+      ],
+      "attributes": {}
+    },
+    {
+      "name": "email-service-crm-cleanup-queue",
+      "fifo": false,
+      "bindings": [
+        {
+          "env": "OVERRIDE_EMAIL_CRM_CLEANUP_QUEUE",
+          "form": "url"
+        }
+      ],
+      "attributes": {}
+    },
+    {
+      "name": "email-service-crm-population-queue.fifo",
+      "fifo": true,
+      "bindings": [
+        {
+          "env": "OVERRIDE_EMAIL_CRM_POPULATION_QUEUE",
+          "form": "url"
+        }
+      ],
+      "attributes": {
+        "DelaySeconds": "10",
+        "VisibilityTimeout": "60"
+      }
+    },
+    {
+      "name": "delete-chat-handler-queue",
+      "fifo": false,
+      "bindings": [
+        {
+          "env": "CHAT_DELETE_QUEUE",
+          "form": "name"
+        }
+      ],
+      "attributes": {}
+    },
+    {
+      "name": "contacts-queue",
+      "fifo": false,
+      "bindings": [
+        {
+          "env": "CONTACTS_QUEUE",
+          "form": "name"
+        }
+      ],
+      "attributes": {}
+    },
+    {
+      "name": "convert-service-queue",
+      "fifo": false,
+      "bindings": [
+        {
+          "env": "CONVERT_QUEUE",
+          "form": "name"
+        }
+      ],
+      "attributes": {}
+    },
+    {
+      "name": "delete-document-handler-queue",
+      "fifo": false,
+      "bindings": [
+        {
+          "env": "DOCUMENT_DELETE_QUEUE",
+          "form": "name"
+        }
+      ],
+      "attributes": {}
+    },
+    {
+      "name": "document-upload-finalizer-queue",
+      "fifo": false,
+      "bindings": [
+        {
+          "env": "DOCUMENT_UPLOAD_FINALIZER_QUEUE_URL",
+          "form": "url"
+        }
+      ],
+      "attributes": {}
+    },
+    {
+      "name": "document-text-extractor-lambda-queue",
+      "fifo": false,
+      "bindings": [
+        {
+          "env": "DOCUMENT_TEXT_EXTRACTOR_QUEUE",
+          "form": "name"
+        }
+      ],
+      "attributes": {}
+    },
+    {
+      "name": "email-service-scheduled-queue",
+      "fifo": false,
+      "bindings": [
+        {
+          "env": "EMAIL_SCHEDULED_QUEUE",
+          "form": "name"
+        }
+      ],
+      "attributes": {}
+    },
+    {
+      "name": "email-service-gmail-inbox-sync-queue",
+      "fifo": false,
+      "bindings": [
+        {
+          "env": "GMAIL_INBOX_SYNC_QUEUE",
+          "form": "name"
+        }
+      ],
+      "attributes": {}
+    },
+    {
+      "name": "email-service-gmail-inbox-retry-queue",
+      "fifo": false,
+      "bindings": [
+        {
+          "env": "GMAIL_INBOX_SYNC_RETRY_QUEUE",
+          "form": "name"
+        }
+      ],
+      "attributes": {}
+    },
+    {
+      "name": "email-service-gmail-ops-queue",
+      "fifo": false,
+      "bindings": [
+        {
+          "env": "GMAIL_OPS_QUEUE",
+          "form": "name"
+        }
+      ],
+      "attributes": {}
+    },
+    {
+      "name": "email-service-gmail-ops-retry-queue",
+      "fifo": false,
+      "bindings": [
+        {
+          "env": "GMAIL_OPS_RETRY_QUEUE",
+          "form": "name"
+        }
+      ],
+      "attributes": {}
+    },
+    {
+      "name": "email-service-refresh-queue",
+      "fifo": false,
+      "bindings": [
+        {
+          "env": "LINK_MANAGER_QUEUE",
+          "form": "name"
+        }
+      ],
+      "attributes": {
+        "VisibilityTimeout": "300"
+      }
+    },
+    {
+      "name": "email-service-link-maintenance-queue",
+      "fifo": false,
+      "bindings": [
+        {
+          "env": "OVERRIDE_LINK_MAINTENANCE_QUEUE",
+          "form": "url"
+        }
+      ],
+      "attributes": {
+        "VisibilityTimeout": "300"
+      }
+    },
+    {
+      "name": "search-event-queue",
+      "fifo": false,
+      "bindings": [
+        {
+          "env": "SEARCH_EVENT_QUEUE",
+          "form": "name"
+        }
+      ],
+      "attributes": {}
+    },
+    {
+      "name": "email-sfs-delete-queue",
+      "fifo": false,
+      "bindings": [
+        {
+          "env": "SFS_DELETE_QUEUE",
+          "form": "name"
+        }
+      ],
+      "attributes": {}
+    },
+    {
+      "name": "email-service-sfs-mapper-queue",
+      "fifo": false,
+      "bindings": [
+        {
+          "env": "SFS_UPLOADER_QUEUE",
+          "form": "name"
+        }
+      ],
+      "attributes": {}
+    },
+    {
+      "name": "static-file-s3-event-notification-queue",
+      "fifo": false,
+      "bindings": [
+        {
+          "env": "STATIC_FILE_SERVICE_S3_EVENT_QUEUE_URL",
+          "form": "url"
+        }
+      ],
+      "attributes": {}
+    },
+    {
+      "name": "reminder-dispatch-queue",
+      "fifo": false,
+      "bindings": [
+        {
+          "env": "OVERRIDE_REMINDER_DISPATCH_QUEUE",
+          "form": "url"
+        }
+      ],
+      "attributes": {}
+    },
+    {
+      "name": "calendar-reminder-dispatch-queue",
+      "fifo": false,
+      "bindings": [
+        {
+          "env": "OVERRIDE_CALENDAR_REMINDER_DISPATCH_QUEUE",
+          "form": "url"
+        }
+      ],
+      "attributes": {}
+    },
+    {
+      "name": "calendar-service-backfill-queue",
+      "fifo": false,
+      "bindings": [
+        {
+          "env": "OVERRIDE_CALENDAR_SERVICE_BACKFILL_QUEUE",
+          "form": "url"
+        }
+      ],
+      "attributes": {}
+    }
+  ],
+  "buckets": [
+    {
+      "name": "macro-email-attachments",
+      "env": "ATTACHMENT_BUCKET"
+    },
+    {
+      "name": "doc-storage",
+      "env": "DOCUMENT_STORAGE_BUCKET"
+    },
+    {
+      "name": "docx-upload",
+      "env": "DOCX_DOCUMENT_UPLOAD_BUCKET"
+    },
+    {
+      "name": "static-file-storage",
+      "env": "STATIC_STORAGE_BUCKET"
+    },
+    {
+      "name": "bulk-upload-staging",
+      "env": "UPLOAD_STAGING_BUCKET"
+    },
+    {
+      "name": "macro-call-recording-local",
+      "env": "CALL_RECORDING_BUCKET_NAME"
+    },
+    {
+      "name": "agent-session-changes",
+      "env": "AGENT_SESSION_CHANGES_BUCKET"
+    },
+    {
+      "name": "github-pull-request-patches",
+      "env": "GITHUB_PULL_REQUEST_PATCH_BUCKET"
+    }
+  ],
+  "tables": [
+    {
+      "name": "bulk-upload",
+      "env": "BULK_UPLOAD_REQUESTS_TABLE"
+    },
+    {
+      "name": "connection-gateway-table",
+      "env": "CONNECTION_GATEWAY_TABLE"
+    },
+    {
+      "name": "static-file-metadata",
+      "env": "STATIC_FILE_SERVICE_DYNAMODB_TABLE_NAME"
+    }
+  ],
+  "kmsAliases": [
+    "alias/macro-local-cursor-api-key",
+    "alias/macro-local-codex-oauth",
+    "alias/macro-local-mcp-oauth",
+    "alias/macro-local-agent-browser-proxy",
+    "alias/macro-local-microsoft-token",
+    "alias/whatsapp-session-service-local"
+  ],
+  "docStorageBucket": "doc-storage",
+  "uploadFinalizerQueue": "document-upload-finalizer-queue"
+}

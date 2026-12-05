@@ -1,0 +1,12 @@
+# Copy to Pulumi.trial.yaml (or Pulumi.<stack>.yaml) and fill in.
+config:
+  aws:region: us-east-1
+  aws:profile: tools # the Tools account's SSO profile
+  aws:allowedAccountIds: ["123456789012"] # the Tools account id: Pulumi refuses any other account
+  macro-onebox:vpcCidr: 10.60.0.0/16 # must not overlap Equip's VPC
+  macro-onebox:instanceType: t4g.xlarge # 4 vCPU, 16 GB, arm64
+  macro-onebox:dataVolumeGb: "150"
+  # Later, once hardened (not for the trial):
+  # macro-onebox:publicCidrs: ["0.0.0.0/0"]
+  # macro-onebox:hostName: macro.tools.equipnx.com
+  # macro-onebox:hostedZoneId: Z0123456789ABCDEFGHIJ

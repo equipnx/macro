@@ -2,6 +2,8 @@
 # not here: create them first (see aws/README.md).
 config:
   aws:region: us-east-1
+  aws:profile: tools # the Tools account's SSO profile
+  aws:allowedAccountIds: ["123456789012"] # Pulumi refuses any other account
   macro-workers-aws:vpcId: vpc-0123456789abcdef0
   macro-workers-aws:subnetId: subnet-0123456789abcdef0 # private subnet; fixes the AZ
   macro-workers-aws:instanceType: t4g.large # arm64; build images with PLATFORM=linux/arm64

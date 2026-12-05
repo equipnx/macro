@@ -1,0 +1,16 @@
+# Dumps Macro's local AWS resource catalog (queues, buckets, tables, KMS
+# aliases) as JSON, reading the upstream source file directly, so the one-box
+# Pulumi stack creates exactly what the services expect. Its own workspace:
+# nothing upstream changes.
+[package]
+name = "macro-onebox-catalog"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+aws-sdk-sqs = "1"
+macro_queues = { path = "../../../crates/macro_queues" }
+serde_json = "1"
